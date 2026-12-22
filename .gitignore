@@ -1,0 +1,23 @@
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Dependencies / build output
+node_modules/
+dist/
+.cache/
+
+# Logs and local env
+*.log
+.env
+.env.*
+
+# Cloudflare Wrangler local state
+.wrangler/
