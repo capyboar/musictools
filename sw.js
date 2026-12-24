@@ -1,6 +1,6 @@
 /* Capybara Lover PWA service worker */
 'use strict';
-var CACHE = 'capybara-lover-v1';
+var CACHE = 'capybara-lover-v2';
 
 var PAGES = ['/', '/metronome/', '/tuner/', '/piano/'];
 var ASSETS = ['/manifest.webmanifest', '/capybara.jpg', '/favicon.ico', '/apple-touch-icon.png',

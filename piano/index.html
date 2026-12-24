@@ -308,6 +308,7 @@ body[data-page="piano"] .sustain{height:42px;padding:0 18px;font-size:13px;font-
 body[data-page="piano"] .sustain[aria-pressed=true]{background:var(--yellow);border-color:var(--yellow);color:#0b090e}
 body[data-page="piano"] .readout{width:100%;text-align:center;min-height:26px;font-size:17px;color:var(--cyan);letter-spacing:2px;font-variant-numeric:tabular-nums;text-shadow:0 0 10px rgba(0,240,255,.4)}
 body[data-page="piano"] .kb-wrap{width:100%;display:flex;flex-direction:column;gap:14px;margin-top:8px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body[data-page="piano"] .kb-wrap .kb,body[data-page="piano"] .kb-wrap .key,body[data-page="piano"] .kb-wrap .key *{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
 body[data-page="piano"] .kb{position:relative;width:100%;height:215px;background:#050406;border:1px solid var(--red);overflow:hidden;
     box-shadow:0 0 18px rgba(255,59,78,.12)}
 body[data-page="piano"] .kb-wrap.stacked{gap:9px;margin-top:6px}
@@ -326,6 +327,12 @@ body[data-page="piano"] .lbl{font-size:11px;color:#7a6a6e;pointer-events:none;li
 body[data-page="piano"] .black .lbl{color:rgba(255,255,255,.5);font-size:10px}
 body[data-page="piano"] .white .cname{font-size:12px;color:#8a2a36;font-weight:700;pointer-events:none}
 body[data-page="piano"] .lbl.kbd{display:none}
+html:has(body[data-page="piano"]){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body[data-page="piano"] .white[data-cname]::after{content:attr(data-cname);display:block;font-size:12px;color:#8a2a36;font-weight:700;pointer-events:none;line-height:1.3}
+body[data-page="piano"] .white.down[data-cname]::after{color:#04222a}
+body[data-page="piano"] .key[data-kbd]::before{content:attr(data-kbd);display:none;font-size:11px;color:#7a6a6e;pointer-events:none;line-height:1.3}
+body[data-page="piano"] .black[data-kbd]::before{color:rgba(255,255,255,.5);font-size:10px}
+@media (min-width:700px){body[data-page="piano"] .key[data-kbd]::before{display:block}}
 @media (min-width:700px){body[data-page="piano"] .lbl.kbd{display:block}}
 @media (orientation:landscape) and (max-height:480px){body[data-page="piano"] .kb{height:200px}
 body[data-page="piano"] main{padding-top:10px}}
@@ -390,6 +397,40 @@ body[data-page="net"] .line{margin:0;padding:0 12px;text-align:center;color:var(
   </section>
 </main>
 
+<script>
+(function(){
+  if(window.__pianoLoupeInline) return; window.__pianoLoupeInline=true;
+  // v33: iOS "tap-and-a-half" (tap, then tap again and hold) loupe. WebKit bug 296492: on iOS this gesture shows the
+  // loupe even over user-select:none content. Cancel touchstart/touchmove AND touchend/touchcancel of touches that
+  // began on #kb, at document capture level, so iOS never treats the first tap as the start of that gesture.
+  // Piano notes are driven by pointer events, which still fire when touch events are cancelled.
+  var ids={};
+  function isPiano(){ return document.body && document.body.getAttribute('data-page')==='piano'; }
+  function inKb(t){ var kb=document.getElementById('kb'); if(!kb || !t) return false; if(t.nodeType!==1) t=t.parentNode; return !!(t && kb.contains(t)); }
+  function clearSel(){ try{ var s=window.getSelection && window.getSelection(); if(s && s.rangeCount && !s.isCollapsed) s.removeAllRanges(); }catch(x){} }
+  function any(){ for(var k in ids) return true; return false; }
+  function each(e, fn){ var l=e.changedTouches || []; for(var i=0;i<l.length;i++) fn(l[i].identifier); }
+  document.addEventListener('touchstart', function(e){
+    if(!isPiano()){ ids={}; return; }
+    // drop tracked ids that are no longer touching (e.g. a missed touchend), so later taps elsewhere are never cancelled
+    var live={}; var tl=e.touches||[]; for(var i=0;i<tl.length;i++) live[tl[i].identifier]=1;
+    for(var k in ids) if(!live[k]) delete ids[k];
+    var hit=false; each(e, function(id){ if(inKb(e.target)){ ids[id]=1; hit=true; } });
+    if(hit){ if(e.cancelable) e.preventDefault(); clearSel(); }   // only touches that began on #kb
+  }, {capture:true, passive:false});
+  ['touchmove','touchend','touchcancel'].forEach(function(type){
+    document.addEventListener(type, function(e){
+      if(!any()) return;
+      var hit=false; each(e, function(id){ if(ids[id]) hit=true; });
+      if(hit && isPiano()){ if(e.cancelable) e.preventDefault(); clearSel(); }
+      if(type!=='touchmove') each(e, function(id){ delete ids[id]; });
+    }, {capture:true, passive:false});
+  });
+  ['selectstart','contextmenu'].forEach(function(type){
+    document.addEventListener(type, function(e){ if(isPiano() && inKb(e.target) && e.cancelable) e.preventDefault(); }, {capture:true});
+  });
+})();
+</script>
 <script src="/capy-audio.js"></script><script src="/capy-pages.js"></script><script src="/capy-spa.js"></script>
 </body>
 </html>
