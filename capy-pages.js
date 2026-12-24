@@ -63,8 +63,8 @@ window.__capyPages=window.__capyPages||{};
       var el=document.createElement('div');
       el.className='key white'; el.style.left=(idx*ww)+'%'; el.style.width=ww+'%';
       el.dataset.off=sm;
-      if(sm%12===0){ var c=document.createElement('span'); c.className='cname'; c.textContent='C'+(baseOct+sm/12); el.appendChild(c); }
-      if(KEYLABEL[sm]!==undefined){ var l=document.createElement('span'); l.className='lbl kbd'; l.textContent=KEYLABEL[sm]; el.appendChild(l); }
+      if(sm%12===0){ el.dataset.cname='C'+(baseOct+sm/12); }   // v33: labels drawn by CSS ::after, no DOM text nodes under the finger
+      if(KEYLABEL[sm]!==undefined){ el.dataset.kbd=KEYLABEL[sm]; }
       row.appendChild(el); idxOf[sm]=idx;
       keys.push({off:sm, el:el, black:false});
     });
@@ -75,7 +75,7 @@ window.__capyPages=window.__capyPages||{};
       el2.className='key black';
       el2.style.left=((li+1)*ww - bw/2)+'%'; el2.style.width=bw+'%';
       el2.dataset.off=sm;
-      if(KEYLABEL[sm]!==undefined){ var l2=document.createElement('span'); l2.className='lbl kbd'; l2.textContent=KEYLABEL[sm]; el2.appendChild(l2); }
+      if(KEYLABEL[sm]!==undefined){ el2.dataset.kbd=KEYLABEL[sm]; }
       row.appendChild(el2);
       keys.push({off:sm, el:el2, black:true});
     }
@@ -427,6 +427,30 @@ window.__capyPages=window.__capyPages||{};
     endPointer(e);
   });
   kb.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  // v32: iOS Safari / standalone PWA still shows the text-selection magnifier (loupe) on a long
+  // press even with CSS user-select:none; cancelling the default of touchstart stops it.
+  // Pointer events (pointerdown/move/up) still fire after touchstart is cancelled, so notes,
+  // multi-touch chords, glissando and release are unaffected. Scoped to #kb (keys + row gaps),
+  // so octave/sustain buttons and nav links keep their normal tap behaviour.
+  function noLoupe(e){ if(e.cancelable) e.preventDefault(); if(window.getSelection){ try{ var sel=window.getSelection(); if(sel && sel.rangeCount && !sel.isCollapsed) sel.removeAllRanges(); }catch(x){} } }
+  __on(kb, 'touchstart', noLoupe, {passive:false});
+  __on(kb, 'touchmove', noLoupe, {passive:false});
+  __on(kb, 'selectstart', noLoupe);
+  __on(kb, 'contextmenu', noLoupe);
+  // v32: SPA navigation keeps the <style> of the first loaded page, so when /piano/ is reached
+  // from another tab the piano-only CSS in piano/index.html may be absent; add the same rules once.
+  if(!document.getElementById('piano-nokeyselect')){
+    var nks=document.createElement('style'); nks.id='piano-nokeyselect';
+    nks.textContent='body[data-page="piano"] .kb-wrap .kb,body[data-page="piano"] .kb-wrap .key,body[data-page="piano"] .kb-wrap .key *{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}'
+      // v33: key labels are CSS generated content (data-cname / data-kbd); include rules so SPA navigation from another tab shows them
+      + 'html:has(body[data-page="piano"]){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}'
+      + 'body[data-page="piano"] .white[data-cname]::after{content:attr(data-cname);display:block;font-size:12px;color:#8a2a36;font-weight:700;pointer-events:none;line-height:1.3}'
+      + 'body[data-page="piano"] .white.down[data-cname]::after{color:#04222a}'
+      + 'body[data-page="piano"] .key[data-kbd]::before{content:attr(data-kbd);display:none;font-size:11px;color:#7a6a6e;pointer-events:none;line-height:1.3}'
+      + 'body[data-page="piano"] .black[data-kbd]::before{color:rgba(255,255,255,.5);font-size:10px}'
+      + '@media (min-width:700px){body[data-page="piano"] .key[data-kbd]::before{display:block}}';
+    document.head.appendChild(nks);
+  }
 
   // ---------- computer keyboard ----------
   var keyHeld={};
@@ -496,6 +520,41 @@ window.__capyPages=window.__capyPages||{};
   // prevent iOS double-tap zoom / gesture zoom
   __on(document, 'gesturestart', function(e){ e.preventDefault(); });
 
+(function(){
+  if(window.__pianoLoupeInline) return; window.__pianoLoupeInline=true;
+  // v33: iOS "tap-and-a-half" (tap, then tap again and hold) loupe. WebKit bug 296492: on iOS this gesture shows the
+  // loupe even over user-select:none content. Cancel touchstart/touchmove AND touchend/touchcancel of touches that
+  // began on #kb, at document capture level, so iOS never treats the first tap as the start of that gesture.
+  // Piano notes are driven by pointer events, which still fire when touch events are cancelled.
+  var ids={};
+  function isPiano(){ return document.body && document.body.getAttribute('data-page')==='piano'; }
+  function inKb(t){ var kb=document.getElementById('kb'); if(!kb || !t) return false; if(t.nodeType!==1) t=t.parentNode; return !!(t && kb.contains(t)); }
+  function clearSel(){ try{ var s=window.getSelection && window.getSelection(); if(s && s.rangeCount && !s.isCollapsed) s.removeAllRanges(); }catch(x){} }
+  function any(){ for(var k in ids) return true; return false; }
+  function each(e, fn){ var l=e.changedTouches || []; for(var i=0;i<l.length;i++) fn(l[i].identifier); }
+  document.addEventListener('touchstart', function(e){
+    if(!isPiano()){ ids={}; return; }
+    // drop tracked ids that are no longer touching (e.g. a missed touchend), so later taps elsewhere are never cancelled
+    var live={}; var tl=e.touches||[]; for(var i=0;i<tl.length;i++) live[tl[i].identifier]=1;
+    for(var k in ids) if(!live[k]) delete ids[k];
+    var hit=false; each(e, function(id){ if(inKb(e.target)){ ids[id]=1; hit=true; } });
+    if(hit){ if(e.cancelable) e.preventDefault(); clearSel(); }   // only touches that began on #kb
+  }, {capture:true, passive:false});
+  ['touchmove','touchend','touchcancel'].forEach(function(type){
+    document.addEventListener(type, function(e){
+      if(!any()) return;
+      var hit=false; each(e, function(id){ if(ids[id]) hit=true; });
+      if(hit && isPiano()){ if(e.cancelable) e.preventDefault(); clearSel(); }
+      if(type!=='touchmove') each(e, function(id){ delete ids[id]; });
+    }, {capture:true, passive:false});
+  });
+  ['selectstart','contextmenu'].forEach(function(type){
+    document.addEventListener(type, function(e){ if(isPiano() && inKb(e.target) && e.cancelable) e.preventDefault(); }, {capture:true});
+  });
+})();
+  // v33: make <html> itself unselectable while /piano/ is shown (restored on unmount)
+  var __htmlSelPrev=[document.documentElement.style.webkitUserSelect, document.documentElement.style.userSelect, document.documentElement.style.webkitTouchCallout];
+  document.documentElement.style.webkitUserSelect='none'; document.documentElement.style.userSelect='none'; document.documentElement.style.webkitTouchCallout='none';
   susBtn.setAttribute('aria-pressed', sustain?'true':'false');
   renderOct(); build();
   if(Object.keys(buffers).length===SAMPLES.length) samplesReady=true; // cached from an earlier visit to /piano/
@@ -515,6 +574,7 @@ window.__capyPages=window.__capyPages||{};
     sustained={};
     try{ A.offSwap(onAudioSwap); }catch(e){}
     __off.forEach(function(f){ try{ f(); }catch(e){} }); __off=[];
+    try{ document.documentElement.style.webkitUserSelect=__htmlSelPrev[0]; document.documentElement.style.userSelect=__htmlSelPrev[1]; document.documentElement.style.webkitTouchCallout=__htmlSelPrev[2]; }catch(e){}
     window.__piano=null;
   };
 
