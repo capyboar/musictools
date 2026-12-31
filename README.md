@@ -24,7 +24,7 @@ cyberpunk terminal look and a capybara on the homepage.
 - Works offline after the first visit, thanks to a service worker.
 - Can be added to the home screen and used like an app.
 - Client-side tab switching, so audio stays unlocked between pages on iOS.
-- Plain HTML, CSS and JavaScript: no build step and no dependencies.
+- HTML and CSS with C compiled to WebAssembly; JavaScript only connects it to browser APIs. Prebuilt files are included, so no build step is needed to run the site.
 
 ## Run locally
 
@@ -38,6 +38,14 @@ python3 -m http.server 8000
 ```
 
 Then open http://localhost:8000/ in your browser.
+
+## Build
+
+With [Emscripten](https://emscripten.org/) activated, rebuild the files in the repository root:
+
+```bash
+sh src/build.sh
+```
 
 ## Deploy
 
@@ -68,9 +76,9 @@ from the root of a domain. For a project site under a subpath
 ├── piano/
 │   ├── index.html          # Piano page
 │   └── samples/*.mp3       # 29 grand piano samples
-├── capy-audio.js           # Shared Web Audio engine (incl. iOS recovery)
-├── capy-pages.js           # Metronome, tuner and piano logic
-├── capy-spa.js             # Client-side navigation between pages
+├── capy.js                 # WebAssembly loader and browser API bindings
+├── capy.wasm               # Audio, page controllers and navigation
+├── src/                    # C source and Emscripten build script
 ├── sw.js                   # Service worker (offline cache)
 ├── manifest.webmanifest    # PWA manifest
 ├── capybara.jpg            # Homepage photo
