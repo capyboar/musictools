@@ -1,10 +1,10 @@
 /* Capybara Lover PWA service worker */
 'use strict';
-var CACHE = 'capybara-lover-v2';
+var CACHE = 'capybara-lover-v3';
 
 var PAGES = ['/', '/metronome/', '/tuner/', '/piano/'];
 var ASSETS = ['/manifest.webmanifest', '/capybara.jpg', '/favicon.ico', '/apple-touch-icon.png',
-  '/capy-audio.js', '/capy-pages.js', '/capy-spa.js'];
+  '/capy.js', '/capy.wasm'];
 var SAMPLES = [
   '/piano/samples/A1.mp3',
   '/piano/samples/A2.mp3',
@@ -54,7 +54,7 @@ self.addEventListener('install', function (event) {
     var jobs = [];
     PAGES.forEach(function (u) { jobs.push(precacheOne(cache, u, true)); });
     SAMPLES.forEach(function (u) { jobs.push(precacheOne(cache, u, true)); });
-    ASSETS.forEach(function (u) { jobs.push(precacheOne(cache, u, u.indexOf('/capy-') === 0)); });
+    ASSETS.forEach(function (u) { jobs.push(precacheOne(cache, u, u === '/capy.js' || u === '/capy.wasm')); });
     return Promise.all(jobs);
   }).then(function () { return self.skipWaiting(); }));
 });
@@ -69,7 +69,7 @@ self.addEventListener('activate', function (event) {
 
 function isCacheFirst(pathname) {
   if (pathname.indexOf('/piano/samples/') === 0) return true;
-  if (pathname === '/capy-audio.js' || pathname === '/capy-pages.js' || pathname === '/capy-spa.js') return true; // versioned by CACHE name
+  if (pathname === '/capy.js' || pathname === '/capy.wasm') return true; // versioned by CACHE name
   if (pathname === '/manifest.webmanifest') return true;
   return /\.(png|jpe?g|gif|webp|svg|ico)$/i.test(pathname);
 }
